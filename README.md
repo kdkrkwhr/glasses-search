@@ -1,6 +1,6 @@
 # glasses-search
 
-**English** | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md)
+**English** | [한국어](docs/README.ko.md) | [日本語](docs/README.ja.md) | [简体中文](docs/README.zh-CN.md) | [Español](docs/README.es.md) | [Português (Brasil)](docs/README.pt-BR.md)
 
 Read a website’s own page summary on a **32-column, 8-line smart glasses simulator**. Enter a page URL to see the title, summary, source and the date the publisher checked it. The reader runs locally without an AI model.
 

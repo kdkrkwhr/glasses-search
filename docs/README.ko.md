@@ -1,14 +1,14 @@
 # glasses-search
 
-[English](README.md) | **한국어** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md)
+[English](../README.md) | **한국어** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md)
 
 웹사이트가 직접 게시한 페이지 요약을 **32칸 × 8줄 스마트 안경 시뮬레이터**에서 읽을 수 있습니다. 페이지 URL을 입력하면 제목, 요약, 출처와 게시자가 해당 정보를 확인한 날짜를 표시합니다. AI 모델 없이 로컬에서 실행됩니다.
 
-현재 버전은 터미널과 데스크톱 창에서 실행할 수 있는 실험용 MVP입니다. [DeviceAdapter](glasses/display.py)는 화면 한 장을 기기에 전달하는 인터페이스입니다. 실제 안경과 SDK 연동은 아직 구현하거나 검증하지 않았습니다.
+현재 버전은 터미널과 데스크톱 창에서 실행할 수 있는 실험용 MVP입니다. [DeviceAdapter](../glasses/display.py)는 화면 한 장을 기기에 전달하는 인터페이스입니다. 실제 안경과 SDK 연동은 아직 구현하거나 검증하지 않았습니다.
 
 ## 오프라인으로 시작하기
 
-저장소 루트에서 다음 명령을 실행하세요. Python 표준 라이브러리만 사용하며 Python 3.13에서 동작을 확인했습니다. [가상 사이트 두 곳](glasses/samples.py)의 예시는 인터넷 연결 없이 볼 수 있습니다.
+저장소 루트에서 다음 명령을 실행하세요. Python 표준 라이브러리만 사용하며 Python 3.13에서 동작을 확인했습니다. [가상 사이트 두 곳](../glasses/samples.py)의 예시는 인터넷 연결 없이 볼 수 있습니다.
 
 ```sh
 python -B -m glasses --demo library
@@ -27,7 +27,7 @@ python -B -m glasses
 
 ## 사이트에서 브리프 게시하기
 
-‘AI 컨텍스트 브리프’는 작업용 명칭입니다. 이 프로젝트는 v1 형식을 실험적 규약으로 다루며 공인 표준을 전제하지 않습니다. [리더](glasses/brief.py)는 최초 HTML의 `<head>`에서 브리프를 명시한 링크 하나를 찾습니다. JavaScript를 실행하거나 파일 경로를 추측하지 않습니다.
+‘AI 컨텍스트 브리프’는 작업용 명칭입니다. 이 프로젝트는 v1 형식을 실험적 규약으로 다루며 공인 표준을 전제하지 않습니다. [리더](../glasses/brief.py)는 최초 HTML의 `<head>`에서 브리프를 명시한 링크 하나를 찾습니다. JavaScript를 실행하거나 파일 경로를 추측하지 않습니다.
 
 ```html
 <link rel="canonical" href="https://books.example/visit/hours">
@@ -58,10 +58,10 @@ python -B -m glasses
 
 ## 네트워크 제한과 테스트
 
-[HTTP 클라이언트](glasses/transport.py)는 공개 HTTPS 주소의 443번 포트만 사용합니다. 브리프 링크와 리디렉션은 원래 페이지와 같은 출처로 제한합니다. 인용한 원문은 다른 사이트에 있어도 되며 자동으로 열지 않습니다. 요청당 제한 시간은 8초이고 리디렉션은 리소스별 최대 3회입니다. 압축하지 않은 UTF-8 응답만 받으며 HTML은 512 KiB, JSON은 64 KiB까지 허용합니다.
+[HTTP 클라이언트](../glasses/transport.py)는 공개 HTTPS 주소의 443번 포트만 사용합니다. 브리프 링크와 리디렉션은 원래 페이지와 같은 출처로 제한합니다. 인용한 원문은 다른 사이트에 있어도 되며 자동으로 열지 않습니다. 요청당 제한 시간은 8초이고 리디렉션은 리소스별 최대 3회입니다. 압축하지 않은 UTF-8 응답만 받으며 HTML은 512 KiB, JSON은 64 KiB까지 허용합니다.
 
 ```sh
 python -B -m unittest discover -s tests -v
 ```
 
-오프라인 테스트는 [링크 발견과 검증](tests/test_brief.py), [모아타운 5개 유형](tests/test_moatown.py), [네트워크 제한](tests/test_transport.py), [화면 배치와 조작](tests/test_display.py)을 검사합니다. Tk나 그래픽 화면이 없으면 Tk 테스트는 건너뜁니다.
+오프라인 테스트는 [링크 발견과 검증](../tests/test_brief.py), [모아타운 5개 유형](../tests/test_moatown.py), [네트워크 제한](../tests/test_transport.py), [화면 배치와 조작](../tests/test_display.py)을 검사합니다. Tk나 그래픽 화면이 없으면 Tk 테스트는 건너뜁니다.

@@ -1,14 +1,14 @@
 # glasses-search
 
-[English](README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | **简体中文** | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md)
+[English](../README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | **简体中文** | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md)
 
 在 **32 列 × 8 行的智能眼镜模拟器**上阅读网站发布的页面摘要。输入页面网址，即可查看标题、摘要、来源以及发布方核实该项信息的日期。客户端在本地运行，无需 AI 模型。
 
-当前的实验版（MVP）支持终端和桌面窗口。[DeviceAdapter](glasses/display.py) 定义了向显示设备传递单帧内容的接口。尚未接入或测试实体眼镜和设备 SDK。
+当前的实验版（MVP）支持终端和桌面窗口。[DeviceAdapter](../glasses/display.py) 定义了向显示设备传递单帧内容的接口。尚未接入或测试实体眼镜和设备 SDK。
 
 ## 离线试用
 
-在仓库根目录运行以下命令。客户端只使用 Python 标准库，已在 Python 3.13 上测试。[两个虚构网站的示例](glasses/samples.py)均可离线运行。
+在仓库根目录运行以下命令。客户端只使用 Python 标准库，已在 Python 3.13 上测试。[两个虚构网站的示例](../glasses/samples.py)均可离线运行。
 
 ```sh
 python -B -m glasses --demo library
@@ -27,7 +27,7 @@ python -B -m glasses
 
 ## 网站如何发布简报
 
-“AI 上下文简报”是暂用名称。[v1 阅读器](glasses/brief.py)采用实验性约定，该约定尚未成为公认标准。阅读器在初始 HTML 的 `<head>` 中查找唯一一条明确指向简报的链接。它不会执行 JavaScript，也不会猜测文件路径。
+“AI 上下文简报”是暂用名称。[v1 阅读器](../glasses/brief.py)采用实验性约定，该约定尚未成为公认标准。阅读器在初始 HTML 的 `<head>` 中查找唯一一条明确指向简报的链接。它不会执行 JavaScript，也不会猜测文件路径。
 
 ```html
 <link rel="canonical" href="https://books.example/visit/hours">
@@ -58,10 +58,10 @@ python -B -m glasses
 
 ## 网络限制与测试
 
-[HTTP 客户端](glasses/transport.py)仅通过 443 端口访问公开的 HTTPS 地址。简报链接和重定向地址必须与页面同源。引用的来源可以位于其他网站，客户端不会自动访问这些网址。每次请求的超时时间为 8 秒，每个资源最多允许 3 次重定向。只接受未经压缩的 UTF-8 响应，HTML 上限为 512 KiB，JSON 上限为 64 KiB。
+[HTTP 客户端](../glasses/transport.py)仅通过 443 端口访问公开的 HTTPS 地址。简报链接和重定向地址必须与页面同源。引用的来源可以位于其他网站，客户端不会自动访问这些网址。每次请求的超时时间为 8 秒，每个资源最多允许 3 次重定向。只接受未经压缩的 UTF-8 响应，HTML 上限为 512 KiB，JSON 上限为 64 KiB。
 
 ```sh
 python -B -m unittest discover -s tests -v
 ```
 
-离线测试涵盖[链接发现与验证](tests/test_brief.py)、[Moatown 的五种简报类型](tests/test_moatown.py)、[网络限制](tests/test_transport.py)以及[屏幕布局与交互](tests/test_display.py)。如果缺少 Tk 或图形显示环境，测试程序会跳过 Tk 测试。
+离线测试涵盖[链接发现与验证](../tests/test_brief.py)、[Moatown 的五种简报类型](../tests/test_moatown.py)、[网络限制](../tests/test_transport.py)以及[屏幕布局与交互](../tests/test_display.py)。如果缺少 Tk 或图形显示环境，测试程序会跳过 Tk 测试。

@@ -1,14 +1,14 @@
 # glasses-search
 
-[English](README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | **Español** | [Português (Brasil)](README.pt-BR.md)
+[English](../README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | **Español** | [Português (Brasil)](README.pt-BR.md)
 
 Lee el resumen que publica cada sitio web en un **simulador de gafas inteligentes de 32 columnas y 8 líneas**. Introduce la URL de una página para ver el título, el resumen, la fuente y la fecha en que el sitio comprobó la información. El lector funciona en tu equipo sin un modelo de IA.
 
-Esta primera versión experimental (MVP) funciona en la terminal y en una ventana de escritorio. [DeviceAdapter](glasses/display.py) define cómo enviar el contenido de una pantalla al dispositivo. Aún no se han conectado ni probado gafas físicas ni SDK.
+Esta primera versión experimental (MVP) funciona en la terminal y en una ventana de escritorio. [DeviceAdapter](../glasses/display.py) define cómo enviar el contenido de una pantalla al dispositivo. Aún no se han conectado ni probado gafas físicas ni SDK.
 
 ## Prueba sin conexión
 
-Ejecuta estos comandos desde la raíz del repositorio. El cliente usa solo la biblioteca estándar de Python y se ha probado con Python 3.13. Los ejemplos de [dos sitios ficticios](glasses/samples.py) funcionan sin conexión a Internet.
+Ejecuta estos comandos desde la raíz del repositorio. El cliente usa solo la biblioteca estándar de Python y se ha probado con Python 3.13. Los ejemplos de [dos sitios ficticios](../glasses/samples.py) funcionan sin conexión a Internet.
 
 ```sh
 python -B -m glasses --demo library
@@ -27,7 +27,7 @@ La interfaz está en coreano. Pega la URL de una página HTTPS pública y pulsa 
 
 ## Cómo publicar un resumen en un sitio web
 
-«Resumen de contexto de IA» es un nombre provisional. El [lector v1](glasses/brief.py) sigue una convención experimental sin carácter de estándar oficial. Busca un único enlace explícito al resumen en el `<head>` del HTML inicial. No ejecuta JavaScript ni intenta adivinar la ruta del archivo.
+«Resumen de contexto de IA» es un nombre provisional. El [lector v1](../glasses/brief.py) sigue una convención experimental sin carácter de estándar oficial. Busca un único enlace explícito al resumen en el `<head>` del HTML inicial. No ejecuta JavaScript ni intenta adivinar la ruta del archivo.
 
 ```html
 <link rel="canonical" href="https://books.example/visit/hours">
@@ -58,10 +58,10 @@ En este sitio ficticio, `/notes/open.json` devuelve una respuesta de tipo `appli
 
 ## Límites de red y pruebas
 
-El [cliente HTTP](glasses/transport.py) solo accede a direcciones HTTPS públicas por el puerto 443. Los enlaces a los resúmenes y las redirecciones deben mantener el mismo origen que la página. Las fuentes citadas pueden estar en otros sitios y no se consultan automáticamente. El tiempo de espera es de 8 segundos por solicitud y se permiten hasta 3 redirecciones por recurso. Solo se admiten respuestas UTF-8 sin comprimir, con un límite de 512 KiB para HTML y 64 KiB para JSON.
+El [cliente HTTP](../glasses/transport.py) solo accede a direcciones HTTPS públicas por el puerto 443. Los enlaces a los resúmenes y las redirecciones deben mantener el mismo origen que la página. Las fuentes citadas pueden estar en otros sitios y no se consultan automáticamente. El tiempo de espera es de 8 segundos por solicitud y se permiten hasta 3 redirecciones por recurso. Solo se admiten respuestas UTF-8 sin comprimir, con un límite de 512 KiB para HTML y 64 KiB para JSON.
 
 ```sh
 python -B -m unittest discover -s tests -v
 ```
 
-Las pruebas sin conexión cubren el [descubrimiento y la validación](tests/test_brief.py), los [cinco tipos de resumen de Moatown](tests/test_moatown.py), las [restricciones de red](tests/test_transport.py) y la [distribución y los controles de la pantalla](tests/test_display.py). Las pruebas de Tk se omiten si falta Tk o no hay entorno gráfico.
+Las pruebas sin conexión cubren el [descubrimiento y la validación](../tests/test_brief.py), los [cinco tipos de resumen de Moatown](../tests/test_moatown.py), las [restricciones de red](../tests/test_transport.py) y la [distribución y los controles de la pantalla](../tests/test_display.py). Las pruebas de Tk se omiten si falta Tk o no hay entorno gráfico.

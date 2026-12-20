@@ -1,14 +1,14 @@
 # glasses-search
 
-[English](README.md) | [한국어](README.ko.md) | **日本語** | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md)
+[English](../README.md) | [한국어](README.ko.md) | **日本語** | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md)
 
 ウェブサイトが公開したページの要約を、**横32マス × 縦8行のスマートグラス用シミュレーター**で読めます。ページのURLを入力すると、タイトル、要約、出典、発信元が情報を確認した日付が表示されます。AIモデルを使わずにローカルで動作します。
 
-現在はターミナルとデスクトップで試せる実験版（MVP）です。[DeviceAdapter](glasses/display.py) は画面の内容を1フレームずつ機器に渡すためのインターフェースです。実機やSDKとの接続、動作確認はまだ行っていません。
+現在はターミナルとデスクトップで試せる実験版（MVP）です。[DeviceAdapter](../glasses/display.py) は画面の内容を1フレームずつ機器に渡すためのインターフェースです。実機やSDKとの接続、動作確認はまだ行っていません。
 
 ## オフラインで試す
 
-リポジトリのルートで次のコマンドを実行してください。Pythonの標準ライブラリだけを使用し、Python 3.13で動作を確認しています。[架空の2サイト](glasses/samples.py)の例はインターネット接続なしで試せます。
+リポジトリのルートで次のコマンドを実行してください。Pythonの標準ライブラリだけを使用し、Python 3.13で動作を確認しています。[架空の2サイト](../glasses/samples.py)の例はインターネット接続なしで試せます。
 
 ```sh
 python -B -m glasses --demo library
@@ -27,7 +27,7 @@ python -B -m glasses
 
 ## サイトでブリーフを公開する
 
-「AIコンテキストブリーフ」は仮称です。[v1リーダー](glasses/brief.py) が対応する形式は実験的な取り決めであり、公認の標準規格として扱うものではありません。リーダーは最初に受け取ったHTMLの `<head>` から、ブリーフを明示するリンクを1つ探します。JavaScriptの実行やファイルパスの推測は行いません。
+「AIコンテキストブリーフ」は仮称です。[v1リーダー](../glasses/brief.py) が対応する形式は実験的な取り決めであり、公認の標準規格として扱うものではありません。リーダーは最初に受け取ったHTMLの `<head>` から、ブリーフを明示するリンクを1つ探します。JavaScriptの実行やファイルパスの推測は行いません。
 
 ```html
 <link rel="canonical" href="https://books.example/visit/hours">
@@ -58,10 +58,10 @@ python -B -m glasses
 
 ## 通信の制限とテスト
 
-[HTTPクライアント](glasses/transport.py) は公開HTTPSサイトのポート443にのみ接続します。ブリーフのリンクとリダイレクト先は同一オリジンに限ります。出典は別サイトでも構いません。出典のURLには自動でアクセスしません。タイムアウトは1リクエストにつき8秒、リダイレクトはリソースごとに最大3回です。応答は非圧縮のUTF-8に限り、上限はHTMLが512 KiB、JSONが64 KiBです。
+[HTTPクライアント](../glasses/transport.py) は公開HTTPSサイトのポート443にのみ接続します。ブリーフのリンクとリダイレクト先は同一オリジンに限ります。出典は別サイトでも構いません。出典のURLには自動でアクセスしません。タイムアウトは1リクエストにつき8秒、リダイレクトはリソースごとに最大3回です。応答は非圧縮のUTF-8に限り、上限はHTMLが512 KiB、JSONが64 KiBです。
 
 ```sh
 python -B -m unittest discover -s tests -v
 ```
 
-オフラインテストでは[リンクの検出と検証](tests/test_brief.py)、[モアタウンの5種類のブリーフ](tests/test_moatown.py)、[通信制限](tests/test_transport.py)、[画面のレイアウトと操作](tests/test_display.py)を確認します。Tkまたはグラフィカルな表示環境がない場合は、Tkのテストをスキップします。
+オフラインテストでは[リンクの検出と検証](../tests/test_brief.py)、[モアタウンの5種類のブリーフ](../tests/test_moatown.py)、[通信制限](../tests/test_transport.py)、[画面のレイアウトと操作](../tests/test_display.py)を確認します。Tkまたはグラフィカルな表示環境がない場合は、Tkのテストをスキップします。

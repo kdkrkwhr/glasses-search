@@ -1,14 +1,14 @@
 # glasses-search
 
-[English](README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | **Português (Brasil)**
+[English](../README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | **Português (Brasil)**
 
 Leia o resumo publicado pelo próprio site em um **simulador de óculos inteligentes com 32 colunas e 8 linhas**. Digite a URL da página para ver o título, o resumo, a fonte e a data em que o responsável pela publicação conferiu a informação. O leitor funciona localmente, sem precisar de um modelo de IA.
 
-Esta primeira versão experimental (MVP) funciona no terminal e em uma janela da área de trabalho. A interface [DeviceAdapter](glasses/display.py) define como enviar o conteúdo de uma tela ao dispositivo. Ainda não houve integração nem testes com óculos físicos ou SDKs.
+Esta primeira versão experimental (MVP) funciona no terminal e em uma janela da área de trabalho. A interface [DeviceAdapter](../glasses/display.py) define como enviar o conteúdo de uma tela ao dispositivo. Ainda não houve integração nem testes com óculos físicos ou SDKs.
 
 ## Teste sem conexão
 
-Execute os comandos a seguir na raiz do repositório. O cliente usa apenas a biblioteca padrão do Python e foi testado com o Python 3.13. Os exemplos de [dois sites fictícios](glasses/samples.py) funcionam sem acesso à internet.
+Execute os comandos a seguir na raiz do repositório. O cliente usa apenas a biblioteca padrão do Python e foi testado com o Python 3.13. Os exemplos de [dois sites fictícios](../glasses/samples.py) funcionam sem acesso à internet.
 
 ```sh
 python -B -m glasses --demo library
@@ -27,7 +27,7 @@ A interface está em coreano. Cole a URL de uma página HTTPS pública e clique 
 
 ## Como publicar um resumo em um site
 
-“Resumo de contexto de IA” é um nome provisório. O [leitor v1](glasses/brief.py) segue uma convenção experimental sem caráter de padrão oficial. Ele procura um único link explícito para o resumo no `<head>` do HTML inicial. Não executa JavaScript nem tenta adivinhar o caminho do arquivo.
+“Resumo de contexto de IA” é um nome provisório. O [leitor v1](../glasses/brief.py) segue uma convenção experimental sem caráter de padrão oficial. Ele procura um único link explícito para o resumo no `<head>` do HTML inicial. Não executa JavaScript nem tenta adivinhar o caminho do arquivo.
 
 ```html
 <link rel="canonical" href="https://books.example/visit/hours">
@@ -58,10 +58,10 @@ Neste site fictício, `/notes/open.json` retorna uma resposta do tipo `applicati
 
 ## Limites de rede e testes
 
-O [cliente HTTP](glasses/transport.py) acessa apenas endereços HTTPS públicos pela porta 443. Os links para os resumos e os redirecionamentos devem manter a mesma origem da página. As fontes citadas podem estar em outros sites e não são acessadas automaticamente. O tempo limite é de 8 segundos por solicitação, com até 3 redirecionamentos por recurso. O leitor aceita apenas respostas UTF-8 sem compressão, de até 512 KiB para HTML e 64 KiB para JSON.
+O [cliente HTTP](../glasses/transport.py) acessa apenas endereços HTTPS públicos pela porta 443. Os links para os resumos e os redirecionamentos devem manter a mesma origem da página. As fontes citadas podem estar em outros sites e não são acessadas automaticamente. O tempo limite é de 8 segundos por solicitação, com até 3 redirecionamentos por recurso. O leitor aceita apenas respostas UTF-8 sem compressão, de até 512 KiB para HTML e 64 KiB para JSON.
 
 ```sh
 python -B -m unittest discover -s tests -v
 ```
 
-Os testes offline abrangem [descoberta e validação](tests/test_brief.py), [cinco tipos de resumo do Moatown](tests/test_moatown.py), [restrições de rede](tests/test_transport.py) e [disposição dos elementos e controles da tela](tests/test_display.py). Os testes do Tk são ignorados quando o Tk ou o ambiente gráfico não está disponível.
+Os testes offline abrangem [descoberta e validação](../tests/test_brief.py), [cinco tipos de resumo do Moatown](../tests/test_moatown.py), [restrições de rede](../tests/test_transport.py) e [disposição dos elementos e controles da tela](../tests/test_display.py). Os testes do Tk são ignorados quando o Tk ou o ambiente gráfico não está disponível.
