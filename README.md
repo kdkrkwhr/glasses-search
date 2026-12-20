@@ -1,6 +1,6 @@
 # glasses-search
 
-
+[한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md)
 
 An experimental client for finding website-published AI context briefs and presenting them on smart glasses. It makes page context glanceable while keeping a path to the source.
 
