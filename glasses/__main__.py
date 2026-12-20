@@ -5,7 +5,7 @@ import sys
 
 from .brief import read_brief
 from .check import check_pages
-from .display import DEFAULT_SIZE, SCREENS, Console, DeviceAdapter, error_frame, paginate
+from .display import DEFAULT_SIZE, SCREENS, Console, DeviceAdapter, error_frame, reading
 from .samples import DEMO_NAMES, sample_for
 from .transport import BriefError
 
@@ -16,9 +16,9 @@ def show(url, adapter: DeviceAdapter, request=None, size=DEFAULT_SIZE) -> int:
     except BriefError as exc:
         adapter.present(error_frame(exc.code, size))
         return 1
-    for number, group in enumerate(paginate(brief, size=size)):
-        # Show each source once without repeating every page for every source.
-        for frame in group if number == 0 else group[:1]:
+    overview, sources = reading(brief, size=size)
+    for pages in (overview, *sources):
+        for frame in pages:
             adapter.present(frame)
     return 0
 

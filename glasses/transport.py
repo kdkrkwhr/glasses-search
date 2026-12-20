@@ -36,9 +36,25 @@ class Issue(Enum):
 
 
 class BriefError(Exception):
-    def __init__(self, code: Issue):
+    def __init__(self, code: Issue, *, status: int | None = None, reason: str | None = None):
         super().__init__(code.value)
         self.code = code
+        self.status = status
+        self.reason = reason
+        self.stage: str | None = None
+
+
+_REQUEST_ERRORS = (OSError, http.client.HTTPException, ValueError, OverflowError)
+
+
+def _request_error(exc, status=None):
+    if isinstance(exc, TimeoutError):
+        code = Issue.TIMEOUT
+    elif isinstance(exc, ssl.SSLCertVerificationError):
+        code = Issue.TLS
+    else:
+        code = Issue.NETWORK
+    return BriefError(code, status=status, reason="body_read" if status is not None else None)
 
 
 def _public(address):
@@ -135,20 +151,24 @@ def _https(url: str, mime: str, limit: int) -> Response:
     path = parts.path + ("?" + parts.query if parts.query else "")
     connection = _PublicConnection(parts.hostname)
     result = Future()
+    status = None
 
     def exchange():
+        nonlocal status
         try:
             connection.request("GET", path, headers={"Accept": mime, "Accept-Encoding": "identity",
                                                      "Connection": "close", "User-Agent": "glasses-search/1"})
             with connection.getresponse() as reply:
+                # Headers can be rejected or the body can time out before a Response exists.
+                status = reply.status
                 headers = {}
                 for key, value in reply.getheaders():
                     key = key.lower()
                     if key in headers and key in {"location", "content-type", "content-length", "content-encoding"}:
-                        raise BriefError(Issue.INVALID)
+                        raise BriefError(Issue.INVALID, status=status, reason="duplicate_header")
                     headers[key] = value
                 if reply.status == 200 and reply.length is not None and reply.length > limit:
-                    raise BriefError(Issue.TOO_LARGE)
+                    raise BriefError(Issue.TOO_LARGE, status=status, reason="declared_too_large")
                 body = reply.read(limit + 1) if reply.status == 200 else b""
                 result.set_result(Response(reply.status, headers, body))
         except Exception as exc:
@@ -160,14 +180,14 @@ def _https(url: str, mime: str, limit: int) -> Response:
     threading.Thread(target=exchange, daemon=True).start()
     try:
         return result.result(timeout=TIMEOUT)
-    except TimeoutError:
-        stream = connection.stream
-        if stream:
+    except _REQUEST_ERRORS as exc:
+        failure = _request_error(exc, status)
+        if isinstance(exc, TimeoutError) and connection.stream:
             try:
-                stream.shutdown(socket.SHUT_RDWR)
+                connection.stream.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
-        raise
+        raise failure from exc
 
 
 def measured_request(log: list, request: Request | None = None) -> Request:
@@ -179,6 +199,9 @@ def measured_request(log: list, request: Request | None = None) -> Request:
             response = (request or _https)(url, mime, limit)
             step.update(status=response.status, bytes=len(response.body))
             return response
+        except BriefError as exc:
+            step["status"] = exc.status
+            raise
         finally:
             step["ms"] = round((time.perf_counter() - start) * 1000)
             log.append(step)
@@ -193,25 +216,23 @@ def fetch(url: str, mime: str, request: Request | None = None) -> tuple[str, str
     for hop in range(MAX_REDIRECTS + 1):
         try:
             reply = (request or _https)(url, mime, limit)
-        except TimeoutError as exc:
-            raise BriefError(Issue.TIMEOUT) from exc
-        except ssl.SSLCertVerificationError as exc:
-            raise BriefError(Issue.TLS) from exc
-        except (OSError, http.client.HTTPException, ValueError, OverflowError) as exc:
-            raise BriefError(Issue.NETWORK) from exc
+        except _REQUEST_ERRORS as exc:
+            raise _request_error(exc) from exc
         headers = reply.headers
         if reply.status in REDIRECTS:
-            if hop == MAX_REDIRECTS or not headers.get("location"):
-                raise BriefError(Issue.HTTP)
+            if hop == MAX_REDIRECTS:
+                raise BriefError(Issue.HTTP, reason="redirect_limit")
+            if not headers.get("location"):
+                raise BriefError(Issue.HTTP, reason="missing_location")
             url = checked_url(headers["location"], base=url)
             continue
         if reply.status != 200:
             raise BriefError(Issue.HTTP)
         if len(reply.body) > limit:
-            raise BriefError(Issue.TOO_LARGE)
+            raise BriefError(Issue.TOO_LARGE, reason="body_too_large")
         length = headers.get("content-length")
         if length is not None and length.strip() != str(len(reply.body)):
-            raise BriefError(Issue.NETWORK)
+            raise BriefError(Issue.NETWORK, reason="length_mismatch")
         media, *params = headers.get("content-type", "").lower().split(";")
         if (media.strip() != mime or headers.get("content-encoding", "identity").lower() != "identity"
                 or any(p.strip().startswith("charset") and
@@ -220,4 +241,4 @@ def fetch(url: str, mime: str, request: Request | None = None) -> tuple[str, str
         try:
             return url, reply.body.decode("utf-8-sig")
         except UnicodeDecodeError as exc:
-            raise BriefError(Issue.INVALID) from exc
+            raise BriefError(Issue.INVALID, reason="invalid_utf8") from exc

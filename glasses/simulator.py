@@ -2,6 +2,7 @@
 
 import sys
 import tkinter as tk
+from bisect import bisect_right
 from concurrent.futures import Future
 from datetime import datetime
 from threading import Thread
@@ -9,7 +10,7 @@ from time import perf_counter
 from tkinter import font
 
 from .brief import read_brief
-from .display import DEFAULT_SIZE, SCREENS, Frame, error_frame, paginate
+from .display import DEFAULT_SIZE, SCREENS, Frame, error_frame, page_starts, reading
 from .samples import sample_for
 from .speech import COMMANDS, MESSAGES, Speech
 from .transport import BriefError
@@ -163,6 +164,7 @@ class Simulator:
         tools = row(12)
         self.float_button = _button(tools, "반투명 창", self.toggle_overlay)
         self.float_button.pack(side="right")
+        self.overview_button = _button(tools, "페이지 요약", self.toggle_overview)
         self.speak = _button(tools, "화면 낭독", self.voice)
         self.listen = _button(tools, "음성 명령 · 마이크 1회", lambda: self.voice(listen=True))
         if sys.platform == "win32":
@@ -190,12 +192,22 @@ class Simulator:
             self.position = page
             self.select(self.index)
 
-    def select(self, index):
-        self.pages = self.book[self.position]
-        if not 0 <= index < len(self.pages):
+    def select(self, index, *, anchor=None):
+        books = (self.overview,) if self.in_overview else self.sources
+        if not 0 <= index < len(books):
             return
         self.stop_voice()
         self.index = index
+        if not self.in_overview:
+            self.source_index = index
+        self.book = books[index]
+        # Repeated resizes keep the original offset until the reader navigates.
+        self._reading_anchor = anchor
+        if anchor is None:
+            self.position = min(self.position, len(self.book) - 1)
+        else:
+            self.position = bisect_right(page_starts(self.book), anchor) - 1
+        self.pages = tuple(book[min(self.position, len(book) - 1)] for book in books)
         frame = self.pages[index]
         self.lens.present(frame)
         for i, url in enumerate((frame.page_url, frame.source_url)):
@@ -206,30 +218,57 @@ class Simulator:
         self.back.config(state="normal" if self.position else "disabled")
         self.forward.config(state="normal" if self.position + 1 < len(self.book) else "disabled")
         self.page_count.config(text=f"요약 {frame.page}/{frame.page_count}" if frame.page_url else "요약 —")
-        self.source_count.config(text=f"출처 {index+1}/{len(self.pages)}" if frame.page_url else "출처 —")
+        if not frame.page_url:
+            count = "출처 —"
+        elif not self.sources:
+            count = "출처 없음"
+        elif self.in_overview:
+            count = f"출처 {len(self.sources)}개"
+        else:
+            count = f"출처 {index+1}/{len(self.sources)}"
+        self.source_count.config(text=count)
         self.status.config(text=self.mode)
         self.hint.config(text="Page Up / Down  요약 이동     Alt + ← / →  출처 이동     Esc  반투명 창 닫기")
         if self.overlay:
             self.render_overlay()
 
+    def _open_section(self, overview):
+        self.in_overview = overview or not self.sources
+        if self.overview and self.sources:
+            self.overview_button.config(text="출처 보기" if self.in_overview else "페이지 요약")
+            self.overview_button.pack(side="right", padx=6)
+        else:
+            self.overview_button.pack_forget()
+        self.position = 0
+        self.select(0 if self.in_overview else self.source_index)
+
+    def toggle_overview(self):
+        if self.overview and self.sources:
+            self._open_section(not self.in_overview)
+
     def display(self, pages, mode):
         self.brief = None
-        self.book = (pages,)
         self.mode = mode
-        self.position = 0
-        self.select(0)
+        self.source_index = 0
+        self.overview = tuple(frame for frame in pages if not frame.source_url)
+        self.sources = tuple((frame,) for frame in pages if frame.source_url)
+        self._open_section(False)
 
-    def show_brief(self, brief, mode, index=0):
+    def show_brief(self, brief, mode, index=0, *, overview=False):
         self.brief = brief
-        self.book = tuple(paginate(brief, size=self.size.get()))
         self.mode = mode
-        self.position = 0
-        self.select(index)
+        self.overview, self.sources = reading(brief, size=self.size.get())
+        self.source_index = index
+        self._open_section(overview)
 
     def resize(self, size):
         self.size.set(size)
         if self.brief:
-            self.show_brief(self.brief, self.mode, self.index)
+            anchor = self._reading_anchor
+            if anchor is None:
+                anchor = page_starts(self.book)[self.position]
+            self.overview, self.sources = reading(self.brief, size=size)
+            self.select(self.index, anchor=anchor)
         elif self.pages[0].issue:
             self.display((error_frame(self.pages[0].issue, size),), self.mode)
 

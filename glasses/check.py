@@ -14,9 +14,11 @@ def inspect_page(url: str, request: Request | None = None) -> dict:
     try:
         report["host"] = urlsplit(checked_url(url)).hostname
         brief = read_brief(url, measured_request(report["requests"], request))
-        report.update(result="OK", type=brief.kind, sources=sum(e.url is not None for e in brief.evidence))
+        report.update(result="OK", type=brief.kind, sources=len(brief.sources))
     except BriefError as exc:
-        report.update(result=exc.code.name, message=exc.code.value)
+        report.update(result=exc.code.name, message=exc.code.value, stage=exc.stage or "input")
+        if exc.reason:
+            report["reason"] = exc.reason
     report["total_ms"] = round((perf_counter() - started) * 1000)
     return report
 

@@ -15,6 +15,8 @@ class Evidence:
     label: str
     url: str | None
     checked_on: date | None
+    heading: str | None = None
+    content: str | None = None
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,11 @@ class Brief:
     evidence: tuple[Evidence, ...]
     partial: bool = False
     snapshot_date: date | None = None
+
+    @property
+    def sources(self) -> tuple[Evidence, ...]:
+        """Only linked records are navigable. Two facts may cite the same URL."""
+        return tuple(item for item in self.evidence if item.url is not None)
 
 
 class _EndHead(Exception):
@@ -131,27 +138,47 @@ def _record(value):
     return value
 
 
-def _proof(label, record, date_field="checked_on"):
+def _optional_text(value, limit):
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    return _text(value, limit)
+
+
+def _proof(label, record, date_field="checked_on", *, heading=None, content=None):
     source = _record(record).get("source_url")
     if source is not None:
         if not isinstance(source, str) or not source:
             raise BriefError(Issue.INVALID)
         source = checked_url(source, keep_fragment=True)
-    return Evidence(label, source, _day(record.get(date_field)))
+    return Evidence(label, source, _day(record.get(date_field)), heading, content)
+
+
+def _story(label, record):
+    title = _optional_text(_record(record).get("title"), 500)
+    return _proof(label, record, "verified_on", heading=label if title else None, content=title)
+
+
+def _topic(number, record):
+    topic = _optional_text(_record(record).get("topic"), 500)
+    question = _optional_text(record.get("question"), 4096)
+    excerpt = _optional_text(record.get("excerpt"), 4096)
+    text = "\n".join(part for part in (question, excerpt) if part)
+    return _proof(f"문답 {number}", record, heading=topic if text else None, content=text or topic)
 
 
 def _evidence(data, kind):
     # Dates always travel with their own record, never with another item's URL.
     items = []
     if kind in {"town", "zone"} and data.get("stage") is not None:
-        items.append(_proof("단계", data["stage"]))
+        stage = _record(data["stage"])
+        items.append(_proof("단계", stage, content=_optional_text(stage.get("value"), 500)))
     if kind == "news":
         for key, label in (("official", "공식 소식"), ("media", "언론 보도")):
             feed = data.get(key)
             if feed is not None:
                 latest = _record(feed).get("latest")
                 if latest is not None:
-                    items.append(_proof(label, latest, "verified_on"))
+                    items.append(_story(label, latest))
                 elif feed.get("source_url") is not None:
                     items.append(_proof(label + " 목록", feed))
     if kind == "qa":
@@ -160,14 +187,14 @@ def _evidence(data, kind):
             if not isinstance(topics, list) or len(topics) > 64:
                 raise BriefError(Issue.INVALID)
             for number, topic in enumerate(topics, 1):
-                items.append(_proof(f"문답 {number}", topic))
+                items.append(_topic(number, topic))
 
     if not items or any(data.get(k) is not None for k in ("source_url", "checked_on", "verified_on")):
         label = "수록본" if kind in {"map", "town", "zone"} else "본문"
         field = "checked_on" if "checked_on" in data else "verified_on"
         items.append(_proof(label, data, field))
     if kind in {"town", "zone"} and data.get("recent_official") is not None:
-        items.append(_proof("관련 소식", data["recent_official"], "verified_on"))
+        items.append(_story("관련 소식", data["recent_official"]))
     return tuple(items)
 
 
@@ -190,7 +217,15 @@ def parse_brief(raw: str, canonical: str) -> Brief:
 
 
 def read_brief(url: str, request: Request | None = None) -> Brief:
-    page, html = fetch(url, HTML, request)
-    canonical, link = discover(page, html)
-    _, raw = fetch(link, JSON, request)
-    return parse_brief(raw, canonical)
+    stage = "html"
+    try:
+        page, html = fetch(url, HTML, request)
+        stage = "discovery"
+        canonical, link = discover(page, html)
+        stage = "json"
+        _, raw = fetch(link, JSON, request)
+        stage = "validation"
+        return parse_brief(raw, canonical)
+    except BriefError as exc:
+        exc.stage = stage
+        raise

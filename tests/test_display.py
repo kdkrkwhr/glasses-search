@@ -8,10 +8,11 @@ from unittest.mock import Mock, patch
 
 from glasses.__main__ import main, show
 from glasses.brief import Brief, Evidence, parse_brief, read_brief
-from glasses.display import COLUMNS, ROWS, SCREENS, cells, error_frame, frames, paginate
-from glasses.samples import SAMPLES, sample_for
+from glasses.check import inspect_page
+from glasses.display import COLUMNS, ROWS, SCREENS, cells, error_frame, frames, paginate, reading
+from glasses.samples import SAMPLES, Sample, sample_for
 from glasses.transport import BriefError, Issue
-from test_moatown import PAGES
+from tests.moatown_fixtures import PAGES
 
 TODAY = date(2026, 12, 20)
 SOURCE = "https://archive.example/news/9#p1"
@@ -26,6 +27,21 @@ def card(checked=TODAY, url=SOURCE, **changes):
 def public_pages(kind):
     raw = PAGES[kind][1]
     return frames(parse_brief(raw, json.loads(raw)["page_url"]), TODAY)
+
+
+def example(**changes):
+    fields = dict(type="note", title="일반 페이지", summary="페이지 전체 요약") | changes
+    return Sample("https://library.example/",
+                  '<link id="context-brief" href="brief" rel="alternate" type="application/json">',
+                  "https://library.example/brief", fields)
+
+
+def compact(text):
+    return "".join(text.split())
+
+
+def body(frame):
+    return compact("".join(frame.lines[frame.title_rows:-3]))
 
 
 class LayoutTests(unittest.TestCase):
@@ -140,6 +156,100 @@ class LayoutTests(unittest.TestCase):
         self.assertIn("요약 5 / 5", output.getvalue())
         self.assertIn("테이블이 있습니다.", output.getvalue())
 
+    def test_r12_check_and_reader_count_records_with_links_only(self):
+        topics = [
+            {"question": "링크 없음", "checked_on": "2026-12-01"},
+            {"question": "첫 질문", "source_url": SOURCE},
+            {"question": "두 번째 질문", "source_url": SOURCE, "checked_on": "2026-12-10"},
+        ]
+        for count in range(3):
+            sample = example(type="qa", topics=topics[:count + 1])
+            brief = read_brief(sample.page, sample.request)
+            overview, sources = reading(brief, TODAY)
+            self.assertEqual(inspect_page(sample.page, sample.request)["sources"], count)
+            self.assertEqual(len(sources), count)
+            self.assertTrue(all(f.source_url is None for f in overview))
+            self.assertEqual([body(f) for f in overview],
+                             [compact(sample.fields["summary"]), compact(topics[0]["question"])])
+            for pages, item in zip(sources, topics[1:]):
+                self.assertEqual(pages[0].source_url, SOURCE)
+                self.assertEqual(body(pages[0]), compact(item["question"]))
+                self.assertIn(item.get("checked_on", "미상"), pages[0].lines[-2])
+
+    def test_r13_each_news_source_keeps_its_entire_headline_and_own_date(self):
+        articles = (
+            {"title": "공식 발표", "source_url": SOURCE, "verified_on": "2026-12-18"},
+            {"title": "긴 기사 제목 " * 23 + "마지막", "source_url": "https://press.example/post",
+             "verified_on": "2026-12-15"},
+        )
+        sample = example(type="news", official={"latest": articles[0]}, media={"latest": articles[1]})
+        for size, (cols, rows) in SCREENS.items():
+            with self.subTest(size=size):
+                device = Mock()
+                self.assertEqual(show(sample.page, device, sample.request, size), 0)
+                shown = [call.args[0] for call in device.present.call_args_list]
+                for item in articles:
+                    selected = [f for f in shown if f.source_url == item["source_url"]]
+                    self.assertTrue(selected)
+                    self.assertEqual("".join(map(body, selected)), compact(item["title"]))
+                    self.assertEqual([f.page for f in selected], list(range(1, len(selected) + 1)))
+                    for frame in selected:
+                        self.assertEqual(frame.page_count, len(selected))
+                        self.assertEqual(len(frame.lines), rows)
+                        self.assertTrue(all(cells(row) <= cols for row in frame.lines))
+                        self.assertIn(item["verified_on"], frame.lines[-2])
+
+    def test_r13_qa_question_excerpt_and_topic_travel_with_their_source(self):
+        raw = PAGES["qa"][1]
+        data = json.loads(raw)
+        brief = parse_brief(raw, data["page_url"])
+        for size in SCREENS:
+            shown = [frame for group in paginate(brief, TODAY, size=size) for frame in group]
+            for topic in data["topics"]:
+                selected = [f for f in shown if f.source_url == topic["source_url"]]
+                self.assertTrue(selected)
+                self.assertIn(topic["topic"][:5], selected[0].lines[0])
+                self.assertEqual("".join(map(body, selected)), compact(topic["question"] + topic["excerpt"]))
+                for frame in selected:
+                    self.assertIn(topic["checked_on"], frame.lines[-2])
+
+    def test_r13_stage_dataset_and_related_notice_are_separate_even_with_the_same_url(self):
+        for kind in ("town", "zone"):
+            data = json.loads(PAGES[kind][1])
+            stage, dataset, notice = public_pages(kind)
+            self.assertEqual(stage.source_url, data["stage"]["source_url"])
+            self.assertIn(data["stage"]["checked_on"], stage.lines[-2])
+            self.assertIn(compact(data["stage"]["value"]), body(stage))
+            self.assertEqual(dataset.source_url, data["source_url"])
+            self.assertEqual(body(dataset), compact(data["summary"]))
+            self.assertEqual(body(notice), compact(data["recent_official"]["title"]))
+            self.assertEqual(notice.source_url, data["recent_official"]["source_url"])
+            self.assertIn(data["recent_official"]["verified_on"], notice.lines[-2])
+            self.assertIn("확인일 미상", dataset.lines[-2])
+
+    def test_r13_missing_details_fall_back_to_the_page(self):
+        sample = example(type="news", official={"latest": {"source_url": SOURCE, "title": None}})
+        brief = read_brief(sample.page, sample.request)
+        frame, = frames(brief, TODAY)
+        self.assertEqual(frame.lines[0], brief.title)
+        self.assertEqual(body(frame), compact(brief.summary))
+        self.assertIn("확인일 미상", frame.lines[-2])
+
+    def test_r13_device_preserves_summary_alongside_news(self):
+        raw = json.loads(PAGES["news"][1])
+        sample = example(type="news", official=raw["official"], media=raw["media"],
+                         summary=raw["summary"], title=raw["title"])
+        device = Mock()
+        self.assertEqual(show(sample.page, device, sample.request, "24x6"), 0)
+        shown = [call.args[0] for call in device.present.call_args_list]
+        summary = [frame for frame in shown if frame.source_url is None]
+        self.assertEqual("".join(map(body, summary)), compact(raw["summary"]))
+        for feed in ("official", "media"):
+            item = raw[feed]["latest"]
+            pages = [frame for frame in shown if frame.source_url == item["source_url"]]
+            self.assertEqual("".join(map(body, pages)), compact(item["title"]))
+            self.assertTrue(all(item["verified_on"] in frame.lines[-2] for frame in pages))
+
 
 class SimulatorTests(unittest.TestCase):
     @classmethod
@@ -160,6 +270,104 @@ class SimulatorTests(unittest.TestCase):
     def setUp(self):
         self.sim.resize("32x8")
         self.sim.example("library")
+
+    def test_r12_no_source_preserves_page_and_disables_navigation_and_source_copy(self):
+        app = self.sim
+        for sample in (example(), example(checked_on="2026-12-01"),
+                       example(type="qa", topics=[{"topic": "A"}, {"topic": "B"}])):
+            with self.subTest(fields=sample.fields):
+                self.assertEqual(inspect_page(sample.page, sample.request)["sources"], 0)
+                app.show_brief(read_brief(sample.page, sample.request), "테스트")
+                self.assertEqual(app.source_count["text"], "출처 없음")
+                self.assertEqual(app.links[0].get(), sample.page)
+                self.assertEqual(str(app.copy_buttons[0]["state"]), "normal")
+                self.assertEqual(app.links[1].get(), "—")
+                for widget in (app.prev, app.next, app.copy_buttons[1]):
+                    self.assertEqual(str(widget["state"]), "disabled")
+                self.assertEqual(body(app.pages[0]), compact(sample.fields["summary"]))
+                if "checked_on" in sample.fields:
+                    self.assertIn(sample.fields["checked_on"], app.pages[0].lines[-2])
+
+    def test_r12_mixed_records_only_count_links_without_borrowing_metadata(self):
+        app = self.sim
+        sample = example(type="qa", topics=[
+            {"question": "미확인 문답", "checked_on": "2026-12-01"},
+            {"question": "출처 있는 문답", "source_url": SOURCE},
+        ])
+        self.assertEqual(inspect_page(sample.page, sample.request)["sources"], 1)
+        app.show_brief(read_brief(sample.page, sample.request), "테스트")
+        self.assertEqual(app.source_count["text"], "출처 1/1")
+        self.assertEqual(app.links[1].get(), SOURCE)
+        self.assertIn("확인일 미상", app.pages[0].lines[-2])
+        self.assertEqual(body(app.pages[0]), compact("출처 있는 문답"))
+        self.assertEqual(str(app.next["state"]), "disabled")
+        app.overview_button.invoke()
+        self.assertEqual(body(app.pages[0]), compact(sample.fields["summary"]))
+        app.forward.invoke()
+        self.assertEqual(body(app.pages[0]), compact("미확인 문답"))
+        self.assertIn("2026-12-01", app.pages[0].lines[-2])
+        self.assertEqual(app.links[1].get(), "—")
+        self.assertEqual(str(app.copy_buttons[1]["state"]), "disabled")
+        app.overview_button.invoke()
+        self.assertEqual(app.links[1].get(), SOURCE)
+
+    def test_r12_unlinked_text_and_error_have_distinct_controls(self):
+        app = self.sim
+        app.show_brief(card(evidence=(), summary="긴 요약 " * 50), "테스트")
+        app.forward.invoke()
+        self.assertEqual(app.position, 1)
+        app.select(1)
+        self.assertEqual((app.index, app.position), (0, 1))
+        self.assertEqual(app.source_count["text"], "출처 없음")
+        app.display((error_frame(Issue.NETWORK),), "읽기 실패")
+        self.assertEqual(app.source_count["text"], "출처 —")
+        self.assertEqual(str(app.copy_buttons[0]["state"]), "disabled")
+
+    def test_r13_switching_unequal_sources_keeps_lens_copy_and_speech_in_sync(self):
+        app = self.sim
+        app.resize("24x6")
+        sample = example(type="news", official={"latest": {"title": "짧은 공고", "source_url": SOURCE}},
+                         media={"latest": {"title": "긴 제목 " * 32 + "끝부분",
+                                           "source_url": "https://press.example/story"}})
+        app.show_brief(read_brief(sample.page, sample.request), "테스트")
+        self.assertEqual(str(app.forward["state"]), "disabled")
+        app.toggle_overlay()
+        self.addCleanup(app.hide_overlay)
+        app.overlay.withdraw()
+        with (patch.object(app, "speech") as voice, patch.object(self.root, "clipboard_clear"),
+              patch.object(self.root, "clipboard_append") as append):
+            voice.poll.return_value = "next_source"
+            app.voice(listen=True)
+            self.assertEqual(app.source_count["text"], "출처 2/2")
+            self.assertGreater(len(app.book), 1)
+            for _ in range(len(app.book) - 1):
+                app.forward.invoke()
+            frame = app.pages[app.index]
+            self.assertIn("끝부분", body(frame))
+            self.assert_canvas(frame)
+            self.assertIn("출처 2/2", app.overlay.title())
+            visible = [app.overlay_lens.itemcget(i, "text") for i in app.overlay_lens.find_withtag("line")]
+            self.assertEqual(visible, [line for line in frame.lines if line])
+            app.copy_buttons[1].invoke()
+            append.assert_called_once_with("https://press.example/story")
+            voice.poll.return_value = None
+            app.voice()
+            voice.start.assert_called_with(text="\n".join(frame.lines), listen=False)
+            app.prev.invoke()
+            self.assertIsNone(app.speech_timer)
+            self.assertEqual((app.index, app.position), (0, 0))
+            self.assertEqual(app.links[1].get(), SOURCE)
+            self.assertEqual(body(app.pages[0]), compact("짧은 공고"))
+            self.assertIn("요약 1/1", app.overlay.title())
+            self.assertEqual(str(app.forward["state"]), "disabled")
+            app.next.invoke()
+            app.overview_button.invoke()
+            app.resize("40x10")
+            self.assertEqual(body(app.pages[0]), compact(sample.fields["summary"]))
+            self.assertEqual(app.links[1].get(), "—")
+            app.overview_button.invoke()
+            self.assertEqual(app.index, 1)
+            self.assertEqual(app.links[1].get(), "https://press.example/story")
 
     def test_r8_saved_copy_is_only_shown_on_request(self):
         app = self.sim
@@ -195,14 +403,85 @@ class SimulatorTests(unittest.TestCase):
             self.assertEqual((app.index, app.position), (0, 1))
             app.next.invoke()
             for size in SCREENS:
+                offset = sum(len(body(frame)) for frame in app.book[:app.position])
                 app.resize(size)
-                self.assertEqual((app.index, app.position), (1, 0))
+                self.assertEqual(app.index, 1)
+                self.assert_reading_offset(offset)
+                app.turn(-app.position)
                 for page in range(len(app.book)):
                     self.assert_canvas(app.pages[app.index])
                     self.assertEqual(app.position, page)
                     app.forward.invoke()
                 self.assertEqual(app.position, len(app.book) - 1)
             request.assert_not_called()
+
+    def assert_reading_offset(self, expected):
+        app = self.sim
+        start = sum(len(body(frame)) for frame in app.book[:app.position])
+        frame = app.pages[app.index]
+        self.assertLessEqual(start, expected)
+        self.assertLess(expected, start + len(body(frame)))
+        self.assertEqual(app.page_count["text"], f"요약 {app.position + 1}/{len(app.book)}")
+        self.assert_canvas(frame)
+
+    def test_r15_repeated_resizes_keep_the_same_text_without_drift(self):
+        app = self.sim
+        app.resize("24x6")
+        app.show_brief(card(title="긴 제목 " * 12, summary="가AB " * 60 + "줄바꿈" * 120), "테스트")
+        app.turn(8)
+        offset = sum(len(body(f)) for f in app.book[:app.position])
+        original = app.pages[0]
+        self.assertEqual(original.page, 9)
+        app.toggle_overlay()
+        self.addCleanup(app.hide_overlay)
+        app.overlay.withdraw()
+        with patch("glasses.simulator.read_brief") as request:
+            for size in ("24x6", "32x8", "40x10", "32x8", "24x6"):
+                app.resize(size)
+                self.assert_reading_offset(offset)
+                self.assertIn(app.page_count["text"], app.overlay.title())
+                self.assertEqual(app.links[1].get(), SOURCE)
+            request.assert_not_called()
+        self.assertEqual(app.pages[0], original)
+
+    def test_r15_navigation_after_resize_updates_the_reading_position(self):
+        app = self.sim
+        app.resize("24x6")
+        app.show_brief(card(summary="0123456789" * 100, url=None), "테스트")
+        app.turn(10)
+        app.resize("40x10")
+        self.assert_reading_offset(480)
+        app.back.invoke()
+        app.resize("24x6")
+        self.assert_reading_offset(240)
+        self.assertEqual(app.position, 5)
+        self.assertEqual(app.source_count["text"], "출처 없음")
+        app.example("museum")
+        app.resize("32x8")
+        self.assertEqual(app.position, 0)
+
+    def test_r15_unlinked_overview_keeps_record_and_selected_source(self):
+        app = self.sim
+        sample = example(type="qa", summary="전체 " * 70, topics=[
+            {"question": "첫째", "source_url": SOURCE},
+            {"question": "둘째", "source_url": "https://press.example/b"},
+            {"question": "링크 없는 문답", "excerpt": "예시 문단 " * 40, "checked_on": "2026-12-06"},
+        ])
+        app.show_brief(read_brief(sample.page, sample.request), "테스트")
+        app.next.invoke()
+        app.overview_button.invoke()
+        app.turn(len(app.book) - 1)
+        offset = sum(len(body(f)) for f in app.book[:-1])
+        for size in ("40x10", "24x6", "32x8"):
+            app.resize(size)
+            self.assert_reading_offset(offset)
+            self.assertTrue(app.in_overview)
+            self.assertIn("2026-12-06", app.pages[0].lines[-2])
+            self.assertEqual(app.links[1].get(), "—")
+        self.assertEqual(app.position, len(app.book) - 1)
+        app.overview_button.invoke()
+        self.assertEqual(app.index, 1)
+        self.assertEqual(app.links[1].get(), "https://press.example/b")
 
     def test_r10_mirror_tracks_navigation_and_closes(self):
         app = self.sim
@@ -233,6 +512,7 @@ class SimulatorTests(unittest.TestCase):
             self.assertIn("사용할 수 없습니다", app.hint["text"])
             app.back.invoke()
             self.assertEqual(app.position, 0)
+
     def test_r6_actual_canvas_bounds_and_proof_navigation(self):
         app = self.sim
         for kind in PAGES:

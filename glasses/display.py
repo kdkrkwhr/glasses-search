@@ -1,12 +1,13 @@
 """Device-independent text layout. A device adapter consumes immutable frames."""
 
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
+from itertools import zip_longest
 from typing import Protocol
 from urllib.parse import urlsplit
 
-from .brief import Brief
+from .brief import Brief, Evidence
 from .transport import Issue
 
 SCREENS = {"24x6": (24, 6), "32x8": (32, 8), "40x10": (40, 10)}
@@ -98,26 +99,56 @@ def _footer(brief, proof, columns, today):
     return (f"출처 {host}", f"{label} {date_line}", divider.join(notes) or "사이트 제공"), bool(notes)
 
 
-def paginate(brief: Brief, today: date | None = None, *, size=DEFAULT_SIZE):
-    """Yield one group of source frames per summary page. Only titles are clipped."""
+def _pages(brief: Brief, proof: Evidence, today: date, size: str):
+    """Lay out one record independently, clipping only its heading."""
     columns, rows = SCREENS[size]
-    today = today or date.today()
-    title = _wrap(brief.title, columns)
+    title = _wrap(proof.heading or brief.title, columns)
     max_title = 1 if rows == 6 else 2
     if len(title) > max_title:
         title = title[:max_title - 1] + [_clip(" ".join(title[max_title - 1:]), columns)]
     height = rows - 3 - len(title)
-    lines = _wrap(brief.summary, columns)
+    lines = [line for part in (proof.content or brief.summary).splitlines()
+             for line in _wrap(part, columns)]
     count = (len(lines) + height - 1) // height
-    footers = [_footer(brief, proof, columns, today) for proof in brief.evidence]
+    footer, warning = _footer(brief, proof, columns, today)
     for i in range(count):
         body = title + lines[i * height:(i + 1) * height]
         body.extend([""] * (rows - 3 - len(body)))
-        yield tuple(
-            Frame(tuple(body) + footer, len(title), proof.url, brief.page_url,
-                  warning=warning, columns=columns, page=i + 1, page_count=count)
-            for proof, (footer, warning) in zip(brief.evidence, footers)
-        )
+        yield Frame(tuple(body) + footer, len(title), proof.url, brief.page_url,
+                    warning=warning, columns=columns, page=i + 1, page_count=count)
+
+
+def reading(brief: Brief, today: date | None = None, *, size=DEFAULT_SIZE):
+    """Return unlinked page text and one independently paginated sequence per source."""
+    today = today or date.today()
+    sources = tuple(tuple(_pages(brief, item, today, size)) for item in brief.sources)
+    unlinked = [item for item in brief.evidence if item.url is None]
+    # Keep the original summary accessible when every item has its own text.
+    if all(item.content for item in brief.evidence):
+        unlinked.insert(0, Evidence("페이지", None, None))
+    overview = tuple(frame for item in unlinked for frame in _pages(brief, item, today, size))
+    if len(unlinked) > 1:
+        overview = tuple(replace(frame, page=i, page_count=len(overview))
+                         for i, frame in enumerate(overview, 1))
+    return overview, sources
+
+
+def page_starts(pages: tuple[Frame, ...]) -> list[int]:
+    """Offsets in the body text, independent of wrapping and repeated headings."""
+    starts = [0]
+    for frame in pages[:-1]:
+        # Wrapping can drop spaces at line breaks, so count only non-space text.
+        body = frame.lines[frame.title_rows:-3]
+        starts.append(starts[-1] + sum(len(line.replace(" ", "")) for line in body))
+    return starts
+
+
+def paginate(brief: Brief, today: date | None = None, *, size=DEFAULT_SIZE):
+    """Group records by page number, omitting records that have already ended."""
+    today = today or date.today()
+    records = brief.evidence or (Evidence("페이지", None, None),)
+    for group in zip_longest(*(_pages(brief, item, today, size) for item in records)):
+        yield tuple(frame for frame in group if frame is not None)
 
 
 def frames(brief: Brief, today: date | None = None) -> tuple[Frame, ...]:

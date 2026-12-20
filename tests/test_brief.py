@@ -120,6 +120,25 @@ class BriefTests(unittest.TestCase):
         self.assertEqual((brief.evidence[0].url, brief.evidence[0].checked_on), (url, date(2026, 1, 1)))
         self.assertEqual(self.calls, [PAGE, JSON])
 
+    def test_r13_only_validated_detail_text_reaches_the_display(self):
+        for changes in (
+            dict(type="zone", stage={"value": ["invalid"]}),
+            dict(type="town", recent_official={"title": "a\u202eb"}),
+            dict(type="news", media={"latest": {"title": "x" * 501}}),
+            dict(type="qa", topics=[{"topic": 1}]),
+            dict(type="qa", topics=[{"question": "a\x00b"}]),
+            dict(type="qa", topics=[{"excerpt": "x" * 4097}]),
+        ):
+            with self.subTest(kind=changes["type"]):
+                self.fails(Issue.INVALID, **changes)
+
+    def test_r13_partial_topic_keeps_available_text(self):
+        brief = self.read(type="qa", topics=[{"topic": "  Cafe\u0301 ", "question": None,
+                                              "excerpt": "  첫째\n  둘째  "}])
+        proof, = brief.evidence
+        self.assertEqual((proof.heading, proof.content), ("Café", "첫째 둘째"))
+        self.assertEqual(self.calls, [PAGE, JSON])
+
     def test_r5_untrusted_destinations(self):
         for target in ("//other.example/", "javascript:1", "file:///C:/test", "http://studio.example/"):
             self.calls.clear()
