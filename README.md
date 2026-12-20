@@ -1,34 +1,67 @@
 # glasses-search
 
-[한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md)
+**English** | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md)
 
-An experimental client for finding website-published AI context briefs and presenting them on smart glasses. It makes page context glanceable while keeping a path to the source.
+Read a website’s own page summary on a **32-column, 8-line smart glasses simulator**. Enter a page URL to see the title, summary, source and the date the publisher checked it. The reader runs locally without an AI model.
 
+This experimental MVP runs in a terminal or a desktop window. [DeviceAdapter](glasses/display.py) defines how to send a frame to a display. This version has no hardware or SDK integration.
 
-> **Status: planning only.** No runnable client, supported device or implemented brief format yet.
+## Try it offline
 
-## How it works
+Run these commands from the repository root. The client uses the Python standard library and has been tested with Python 3.13. The two [fictional sites](glasses/samples.py) work without a network connection.
 
-| 🌐 Website | → | 📄 AI context brief | → | 👓 Smart glasses |
-| --- | --- | --- | --- | --- |
-| Publishes page context | | Facts, source and date | | Glanceable view |
+```sh
+python -B -m glasses --demo library
+python -B -m glasses --demo trail
+```
 
-A participating site publishes a brief for a page. The client discovers and fetches it, then presents a compact view with a source link and date when available. If no brief is available, it should say so rather than invent an answer.
+The library includes a check date. The trail leaves it out, so the display shows `확인일 미상` (date unknown).
 
-## A possible use
+To open the desktop simulator, use a Python build with Tk and a graphical display.
 
-On a neighborhood project page, a visitor could see the project name, current stage and latest notice at a glance, then open the original source for details. This is an illustration, not a live feature; other sites could publish briefs suited to their own pages.
+```sh
+python -B -m glasses
+```
 
-## First milestone
+The interface is in Korean. Paste a public HTTPS page URL and select **읽기** (Read). Use **이전** / **다음** to step through sources and **복사** to copy the full page or source URL. In the terminal, replace `PAGE_URL` in `python -B -m glasses "PAGE_URL"` with the page address.
 
-| Step | Planned outcome |
-| --- | --- |
-| Discover | Define a versioned, discoverable brief and publish one example from a site. |
-| Display | Fetch the brief and show key facts, source and date in a minimal viewer. |
-| Test | Try one device or simulator; verify input, networking and display limits. |
+## How a site publishes a brief
 
-## Design boundaries
+“AI context brief” is a working name for an experimental format. This project makes no claim of formal standardization. The [v1 reader](glasses/brief.py) looks for one explicit brief link in the initial HTML `<head>`, without running JavaScript or guessing a file path.
 
-“AI context brief” is a working term, not an adopted standard. Discovery, schema, freshness and error handling still need design. A brief should not be treated as verified current information when its date or source is missing or stale.
+```html
+<link rel="canonical" href="https://books.example/visit/hours">
+<link id="context-brief" rel="alternate" type="application/json" href="/notes/open.json">
+```
 
-Device choice, SDK, permissions, connectivity, input and display constraints remain to be evaluated; compatibility is not promised. This repository is a client concept. Each participating site would publish and maintain its own context.
+In this fictional example, `/notes/open.json` returns UTF-8 `application/json`.
+
+```json
+{
+  "version": 1,
+  "page_url": "https://books.example/visit/hours",
+  "type": "library",
+  "title": "Moonlight Library",
+  "summary": "Open until 9 pm on weekdays. The return box is to the right of the main entrance.",
+  "source_url": "https://books.example/guide#hours",
+  "checked_on": "2026-12-18"
+}
+```
+
+`version` must be the integer `1`. `page_url` must match the canonical URL declared in the HTML. If the page declares no canonical URL, the reader checks against the final page URL. `type`, `title` and `summary` must be nonempty strings. Sites can define their own types. `source_url` and `checked_on` are optional.
+
+## Reading the display
+
+- Each source stays with its own check date (`YYYY-MM-DD`). Missing values appear as unknown. The reader flags future dates, checks older than 30 days and partial coverage. It does not independently verify the facts.
+- A dataset’s `snapshot_date` is a reference date. A stage uses `stage.checked_on`, a news item uses `verified_on` and each Q&A topic uses its own `checked_on`.
+- Separate messages identify a missing brief, an unsupported version, invalid data, a page mismatch, a blocked request or a network failure.
+
+## Network limits and tests
+
+The [HTTP client](glasses/transport.py) accepts public HTTPS on port 443. Brief links and redirects must stay on the same origin. A cited source may be on another site and is never fetched automatically. Each request has an 8-second timeout. Each resource allows up to 3 redirects. Uncompressed UTF-8 responses are limited to 512 KiB for HTML and 64 KiB for JSON.
+
+```sh
+python -B -m unittest discover -s tests -v
+```
+
+The offline suite covers [discovery and validation](tests/test_brief.py), [five Moatown formats](tests/test_moatown.py), [network restrictions](tests/test_transport.py) and [display layout and controls](tests/test_display.py). The Tk tests are skipped when Tk or a graphical display is unavailable.

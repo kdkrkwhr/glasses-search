@@ -1,33 +1,67 @@
 # glasses-search
 
-[English](README.md)
+[English](README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | **Español** | [Português (Brasil)](README.pt-BR.md)
 
-Un cliente experimental para encontrar resúmenes de contexto de IA publicados por sitios web y mostrarlos en gafas inteligentes. Permite consultar el contexto de una página de un vistazo sin perder el acceso a la fuente.
+Lee el resumen que publica cada sitio web en un **simulador de gafas inteligentes de 32 columnas y 8 líneas**. Introduce la URL de una página para ver el título, el resumen, la fuente y la fecha en que el sitio comprobó la información. El lector funciona en tu equipo sin un modelo de IA.
 
-> Estado: solo planificación. Aún no hay cliente ejecutable, dispositivo compatible ni formato de resumen implementado.
+Esta primera versión experimental (MVP) funciona en la terminal y en una ventana de escritorio. [DeviceAdapter](glasses/display.py) define cómo enviar el contenido de una pantalla al dispositivo. Aún no se han conectado ni probado gafas físicas ni SDK.
 
-## Cómo funciona
+## Prueba sin conexión
 
-| 🌐 Sitio web | → | 📄 Resumen de contexto de IA | → | 🕶 Gafas inteligentes |
-| --- | --- | --- | --- | --- |
-| Publica el contexto de la página | | Datos, fuente y fecha | | Vista de un vistazo |
+Ejecuta estos comandos desde la raíz del repositorio. El cliente usa solo la biblioteca estándar de Python y se ha probado con Python 3.13. Los ejemplos de [dos sitios ficticios](glasses/samples.py) funcionan sin conexión a Internet.
 
-Un sitio participante publica un resumen para una página. El cliente lo descubre y obtiene, y presenta una vista compacta con enlace a la fuente y fecha cuando estén disponibles. Si no hay resumen, debe indicarlo en lugar de inventar una respuesta.
+```sh
+python -B -m glasses --demo library
+python -B -m glasses --demo trail
+```
 
-## Un posible uso
+El ejemplo de la biblioteca incluye una fecha de comprobación. El del sendero la omite, por lo que la pantalla muestra `확인일 미상` (fecha de comprobación desconocida).
 
-En la página de un proyecto vecinal, una persona podría ver de un vistazo su nombre, etapa actual y último aviso, y abrir la fuente original para más detalles. Es una ilustración, no una función activa; otros sitios podrían publicar resúmenes adaptados a sus páginas.
+Para abrir el simulador de escritorio necesitas Python con soporte para Tk y un entorno gráfico.
 
-## Primer hito
+```sh
+python -B -m glasses
+```
 
-| Paso | Resultado previsto |
-| --- | --- |
-| Descubrir | Definir un resumen versionado y detectable, y publicar un ejemplo desde un sitio. |
-| Mostrar | Obtener el resumen y mostrar datos clave, fuente y fecha en un visor mínimo. |
-| Probar | Probar un dispositivo o simulador; verificar límites de entrada, red y pantalla. |
+La interfaz está en coreano. Pega la URL de una página HTTPS pública y pulsa **읽기** (Leer). Usa **이전** (Anterior) y **다음** (Siguiente) para cambiar de fuente. Pulsa **복사** (Copiar) para copiar la URL completa de la página o de la fuente. En la terminal, sustituye `PAGE_URL` por la dirección de la página en `python -B -m glasses "PAGE_URL"`.
 
-## Límites de diseño
+## Cómo publicar un resumen en un sitio web
 
-“Resumen de contexto de IA” es un término de trabajo, no un estándar adoptado. Aún hay que diseñar el descubrimiento, el esquema, la actualidad y el manejo de errores. Si falta la fecha o la fuente, o están desactualizadas, el resumen no debe considerarse información actual verificada.
+«Resumen de contexto de IA» es un nombre provisional. El [lector v1](glasses/brief.py) sigue una convención experimental sin carácter de estándar oficial. Busca un único enlace explícito al resumen en el `<head>` del HTML inicial. No ejecuta JavaScript ni intenta adivinar la ruta del archivo.
 
-Quedan por evaluar la elección del dispositivo, el SDK, los permisos, la conectividad y las limitaciones de entrada y pantalla; no se promete compatibilidad. Este repositorio es un concepto de cliente. Cada sitio participante publicaría y mantendría su propio contexto.
+```html
+<link rel="canonical" href="https://books.example/visit/hours">
+<link id="context-brief" rel="alternate" type="application/json" href="/notes/open.json">
+```
+
+En este sitio ficticio, `/notes/open.json` devuelve una respuesta de tipo `application/json` codificada en UTF-8.
+
+```json
+{
+  "version": 1,
+  "page_url": "https://books.example/visit/hours",
+  "type": "library",
+  "title": "Biblioteca Luz de Luna",
+  "summary": "De lunes a viernes abrimos hasta las 21:00. El buzón de devoluciones está a la derecha de la entrada principal.",
+  "source_url": "https://books.example/guide#hours",
+  "checked_on": "2026-12-18"
+}
+```
+
+`version` debe ser el entero `1`. `page_url` debe coincidir con la URL canónica declarada en el HTML. Si no se declara, se usa la URL final de la página. `type`, `title` y `summary` deben ser cadenas de texto no vacías. Cada sitio puede definir sus propios tipos. `source_url` y `checked_on` son opcionales.
+
+## Cómo interpretar la pantalla
+
+- Cada fuente aparece con la fecha de comprobación de ese elemento (`YYYY-MM-DD`). Los datos ausentes se muestran como desconocidos. El lector avisa si la fecha está en el futuro, si han pasado más de 30 días o si la cobertura es parcial. No comprueba de forma independiente la veracidad del contenido.
+- `snapshot_date` es la fecha de referencia del conjunto de datos. El lector toma la fecha de comprobación de `stage.checked_on` para la etapa de un proyecto, de `verified_on` para cada noticia y de `checked_on` para cada tema de preguntas y respuestas.
+- Hay mensajes distintos para la ausencia de resumen, una versión incompatible, datos inválidos, una página que no coincide, una solicitud bloqueada y un fallo de red.
+
+## Límites de red y pruebas
+
+El [cliente HTTP](glasses/transport.py) solo accede a direcciones HTTPS públicas por el puerto 443. Los enlaces a los resúmenes y las redirecciones deben mantener el mismo origen que la página. Las fuentes citadas pueden estar en otros sitios y no se consultan automáticamente. El tiempo de espera es de 8 segundos por solicitud y se permiten hasta 3 redirecciones por recurso. Solo se admiten respuestas UTF-8 sin comprimir, con un límite de 512 KiB para HTML y 64 KiB para JSON.
+
+```sh
+python -B -m unittest discover -s tests -v
+```
+
+Las pruebas sin conexión cubren el [descubrimiento y la validación](tests/test_brief.py), los [cinco tipos de resumen de Moatown](tests/test_moatown.py), las [restricciones de red](tests/test_transport.py) y la [distribución y los controles de la pantalla](tests/test_display.py). Las pruebas de Tk se omiten si falta Tk o no hay entorno gráfico.
