@@ -8,11 +8,12 @@
 
 ## 离线试用
 
-在仓库根目录运行以下命令。客户端只使用 Python 标准库，已在 Python 3.13 上测试。[两个虚构网站的示例](../glasses/samples.py)均可离线运行。
+在仓库根目录运行以下命令。客户端只使用 Python 标准库，已在 Python 3.13 上测试。[三个虚构网站的示例](../glasses/samples.py)均可离线运行。
 
 ```sh
 python -B -m glasses --demo library
 python -B -m glasses --demo trail
+python -B -m glasses --demo museum --size 24x6
 ```
 
 图书馆示例提供了核实日期。步道示例没有提供，因此屏幕显示 `확인일 미상`（核实日期未知）。
@@ -23,7 +24,19 @@ python -B -m glasses --demo trail
 python -B -m glasses
 ```
 
-界面使用韩语。粘贴公开的 HTTPS 页面网址，点击 **읽기**（读取）。使用 **이전**（上一个）和 **다음**（下一个）切换来源，点击 **복사**（复制）即可复制页面或来源的完整网址。在终端中，请将 `python -B -m glasses "PAGE_URL"` 中的 `PAGE_URL` 替换为实际页面网址。
+界面使用韩语。粘贴公开的 HTTPS 页面网址，点击 **읽기**（读取）。点击 **복사**（复制）可复制页面或来源的完整网址。在终端中，请将 `python -B -m glasses "PAGE_URL"` 中的 `PAGE_URL` 替换为实际页面网址。
+
+- 屏幕尺寸可选 `24x6`、`32x8`（默认）或 `40x10`。使用 **요약**（摘要）旁的箭头或 Page Up/Down 翻页阅读完整摘要，使用 **출처**（来源）旁的箭头或 Alt + ←/→ 单独切换来源。点击 **반투명 창** 打开半透明预览窗口，按 Esc 关闭。
+- **최근 저장본** 可从内存中重新打开最近一次在线读取成功的简报，无需联网。退出应用后即清除。副本旁的时间是获取时间。新请求失败时会显示相应错误。
+- 在 Windows 上，**화면 낭독** 可朗读当前屏幕。只有点击 **음성 명령** 才会使用麦克风听取一条命令。两项功能都使用 Windows 本地语音组件。识别需要已安装的韩语或美式英语识别器。英语命令包括 `next`、`previous`、`next source`、`previous source` 和 `read`。
+
+## 检查公开页面
+
+```sh
+python -B -m glasses --check https://moatownmap.com/ https://moatownmap.com/qa.html
+```
+
+[检查命令](../glasses/check.py)会发出真实网络请求。它按输入顺序为每个网址输出一行 JSON，包含 HTTP 状态、耗时（毫秒）和检查结果。只要有一项失败，退出码就是 1。博物馆示例包含独立的 [HTML 页面](../examples/museum/index.html)和 [JSON 简报](../examples/museum/guide.json)。发布前，请将 JSON 中的 `https://museum.example/` 替换为实际页面的规范网址。
 
 ## 网站如何发布简报
 

@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass
+from pathlib import Path
 
 from .transport import HTML, JSON, Response
 
@@ -17,7 +18,7 @@ class Sample:
         if url == self.page:
             return Response(200, {"content-type": HTML}, self.html.encode())
         if url == self.endpoint:
-            raw = json.dumps(dict(version=1, page_url=self.page, **self.fields), ensure_ascii=False)
+            raw = json.dumps({"version": 1, "page_url": self.page} | self.fields, ensure_ascii=False)
             return Response(200, {"content-type": JSON}, raw.encode())
         return Response(404, {})
 
@@ -43,3 +44,17 @@ SAMPLES = {
              source_url="https://parks.example/routes/ridge"),
     ),
 }
+
+DEMO_NAMES = (*SAMPLES, "museum")
+
+
+def sample_for(name: str) -> Sample:
+    if name != "museum":
+        return SAMPLES[name]
+    root = Path(__file__).resolve().parents[1] / "examples" / "museum"
+    return Sample(
+        "https://museum.example/",
+        (root / "index.html").read_text(encoding="utf-8"),
+        "https://museum.example/guide.json",
+        json.loads((root / "guide.json").read_text(encoding="utf-8")),
+    )

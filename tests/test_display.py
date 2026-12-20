@@ -2,14 +2,15 @@ import io
 import json
 import unittest
 from contextlib import redirect_stdout
+from concurrent.futures import Future
 from datetime import date, timedelta
 from unittest.mock import Mock, patch
 
 from glasses.__main__ import main, show
 from glasses.brief import Brief, Evidence, parse_brief, read_brief
-from glasses.display import COLUMNS, ROWS, cells, error_frame, frames
-from glasses.samples import SAMPLES
-from glasses.transport import Issue
+from glasses.display import COLUMNS, ROWS, SCREENS, cells, error_frame, frames, paginate
+from glasses.samples import SAMPLES, sample_for
+from glasses.transport import BriefError, Issue
 from test_moatown import PAGES
 
 TODAY = date(2026, 12, 20)
@@ -82,7 +83,7 @@ class LayoutTests(unittest.TestCase):
             frame, = frames(card(title=word*90, summary=word*200, url=url), TODAY)
             self.assert_fits(frame)
             self.assertTrue(frame.lines[1].endswith("…"))
-            self.assertTrue(frame.lines[4].endswith("…"))
+            self.assertGreater(frame.page_count, 1)
             self.assertTrue(frame.lines[5].endswith(".example"))
             self.assertEqual(frame.source_url, url)
             self.assertEqual(frame.lines[6], "본문 확인일 2026-12-20")
@@ -107,6 +108,38 @@ class LayoutTests(unittest.TestCase):
             self.assertIn(SAMPLES[sample].fields["title"], text)
             self.assertIn(SAMPLES[sample].fields["source_url"], text)
 
+    def test_r9_all_pages_fit_without_summary_loss(self):
+        proofs = (Evidence("문답 10", SOURCE, TODAY), Evidence("언론 보도", None, TODAY + timedelta(days=1)))
+        for size, (cols, rows) in SCREENS.items():
+            for summary in ("읽기 시험입니다. " * 32, "W" * 4096, "가A界e\u0301" * 130):
+                brief = card(title="큰 제목 " * 32, summary=summary, evidence=proofs, partial=True)
+                groups = tuple(paginate(brief, TODAY, size=size))
+                self.assertGreater(len(groups), 1)
+                reconstructed = []
+                for i, group in enumerate(groups, 1):
+                    self.assertEqual(len(group), len(proofs))
+                    for proof, frame in zip(proofs, group):
+                        self.assertEqual((frame.columns, len(frame.lines)), (cols, rows))
+                        self.assertTrue(all(cells(row) <= cols for row in frame.lines), frame.lines)
+                        self.assertEqual((frame.page, frame.page_count), (i, len(groups)))
+                        self.assertEqual(frame.source_url, proof.url)
+                        self.assertIn(str(proof.checked_on), frame.lines[-2])
+                        self.assertIn("일부", frame.lines[-1])
+                    self.assertIn("10", group[0].lines[-2])
+                    reconstructed.extend(group[0].lines[group[0].title_rows:-3])
+                self.assertEqual("".join(reconstructed).replace(" ", ""), summary.replace(" ", ""))
+            for issue in Issue:
+                frame = error_frame(issue, size)
+                self.assertEqual(len(frame.lines), rows)
+                self.assertTrue(all(cells(line) <= cols for line in frame.lines), frame.lines)
+
+    def test_r9_console_can_reach_the_last_page(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(main(["--demo", "museum", "--size", "24x6"]), 0)
+        self.assertIn("요약 5 / 5", output.getvalue())
+        self.assertIn("테이블이 있습니다.", output.getvalue())
+
 
 class SimulatorTests(unittest.TestCase):
     @classmethod
@@ -124,6 +157,82 @@ class SimulatorTests(unittest.TestCase):
         cls.root.withdraw()
         cls.sim = Simulator(cls.root)
 
+    def setUp(self):
+        self.sim.resize("32x8")
+        self.sim.example("library")
+
+    def test_r8_saved_copy_is_only_shown_on_request(self):
+        app = self.sim
+        sample = sample_for("trail")
+        brief = read_brief(sample.page, sample.request)
+        success = Future()
+        success.set_result((brief, 42))
+        app.poll(success)
+        self.assertIn("42 ms", app.mode)
+        error = Future()
+        error.set_exception(BriefError(Issue.NETWORK))
+        app.poll(error)
+        self.assertIsNone(app.brief)
+        self.assertEqual(app.links[1].get(), "—")
+        with patch("glasses.simulator.read_brief") as request:
+            app.reopen.invoke()
+            request.assert_not_called()
+        self.assertIn("저장본", app.mode)
+        self.assertIn("확인일 미상", app.pages[0].lines[-2])
+        self.assertEqual(app.links[1].get(), brief.evidence[0].url)
+
+    def test_r9_independent_navigation_and_resizing(self):
+        app = self.sim
+        raw = PAGES["qa"][1]
+        brief = parse_brief(raw, json.loads(raw)["page_url"])
+        app.show_brief(brief, "오프라인 예시")
+        with patch("glasses.simulator.read_brief") as request:
+            app.next.invoke()
+            app.forward.invoke()
+            self.assertEqual((app.index, app.position), (1, 1))
+            self.assertEqual(app.links[1].get(), brief.evidence[1].url)
+            app.prev.invoke()
+            self.assertEqual((app.index, app.position), (0, 1))
+            app.next.invoke()
+            for size in SCREENS:
+                app.resize(size)
+                self.assertEqual((app.index, app.position), (1, 0))
+                for page in range(len(app.book)):
+                    self.assert_canvas(app.pages[app.index])
+                    self.assertEqual(app.position, page)
+                    app.forward.invoke()
+                self.assertEqual(app.position, len(app.book) - 1)
+            request.assert_not_called()
+
+    def test_r10_mirror_tracks_navigation_and_closes(self):
+        app = self.sim
+        app.resize("24x6")
+        app.example("museum")
+        app.toggle_overlay()
+        self.addCleanup(app.hide_overlay)
+        app.overlay.withdraw()
+        app.forward.invoke()
+        def visible(lens):
+            return [lens.itemcget(i, "text") for i in lens.find_withtag("line")]
+        self.assertEqual(visible(app.lens), visible(app.overlay_lens))
+        self.assertIn("2/5", app.overlay.title())
+        app.resize("40x10")
+        self.assertEqual(visible(app.lens), visible(app.overlay_lens))
+        app.toggle_overlay()
+        self.assertIsNone(app.overlay)
+
+    def test_r10_commands_and_unsupported_voice_keep_controls_available(self):
+        app = self.sim
+        app.example("museum")
+        with patch.object(app, "speech") as voice:
+            voice.poll.return_value = "next"
+            app.voice(listen=True)
+            self.assertEqual(app.position, 1)
+            voice.start.side_effect = OSError()
+            app.voice()
+            self.assertIn("사용할 수 없습니다", app.hint["text"])
+            app.back.invoke()
+            self.assertEqual(app.position, 0)
     def test_r6_actual_canvas_bounds_and_proof_navigation(self):
         app = self.sim
         for kind in PAGES:

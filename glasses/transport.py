@@ -4,6 +4,7 @@ import http.client
 import ipaddress
 import re
 import socket
+import ssl
 import threading
 import time
 from concurrent.futures import Future
@@ -29,6 +30,7 @@ class Issue(Enum):
     HTTP = "HTTP 응답 오류"
     TIMEOUT = "응답 시간 초과"
     NETWORK = "네트워크 연결 실패"
+    TLS = "서버 인증서 확인 실패"
     TOO_LARGE = "응답 크기 초과"
     MEDIA = "지원하지 않는 응답 형식"
 
@@ -168,6 +170,22 @@ def _https(url: str, mime: str, limit: int) -> Response:
         raise
 
 
+def measured_request(log: list, request: Request | None = None) -> Request:
+    """Record each HTTP exchange, including failed attempts, without retaining URLs."""
+    def measure(url, mime, limit):
+        step = {"resource": "html" if mime == HTML else "json", "status": None}
+        start = time.perf_counter()
+        try:
+            response = (request or _https)(url, mime, limit)
+            step.update(status=response.status, bytes=len(response.body))
+            return response
+        finally:
+            step["ms"] = round((time.perf_counter() - start) * 1000)
+            log.append(step)
+
+    return measure
+
+
 def fetch(url: str, mime: str, request: Request | None = None) -> tuple[str, str]:
     """Return the final URL and strict UTF-8 text, including for fixture transports."""
     url = checked_url(url)
@@ -177,6 +195,8 @@ def fetch(url: str, mime: str, request: Request | None = None) -> tuple[str, str
             reply = (request or _https)(url, mime, limit)
         except TimeoutError as exc:
             raise BriefError(Issue.TIMEOUT) from exc
+        except ssl.SSLCertVerificationError as exc:
+            raise BriefError(Issue.TLS) from exc
         except (OSError, http.client.HTTPException, ValueError, OverflowError) as exc:
             raise BriefError(Issue.NETWORK) from exc
         headers = reply.headers

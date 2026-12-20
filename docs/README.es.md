@@ -8,11 +8,12 @@ Esta primera versión experimental (MVP) funciona en la terminal y en una ventan
 
 ## Prueba sin conexión
 
-Ejecuta estos comandos desde la raíz del repositorio. El cliente usa solo la biblioteca estándar de Python y se ha probado con Python 3.13. Los ejemplos de [dos sitios ficticios](../glasses/samples.py) funcionan sin conexión a Internet.
+Ejecuta estos comandos desde la raíz del repositorio. El cliente usa solo la biblioteca estándar de Python y se ha probado con Python 3.13. Los ejemplos de [tres sitios ficticios](../glasses/samples.py) funcionan sin conexión a Internet.
 
 ```sh
 python -B -m glasses --demo library
 python -B -m glasses --demo trail
+python -B -m glasses --demo museum --size 24x6
 ```
 
 El ejemplo de la biblioteca incluye una fecha de comprobación. El del sendero la omite, por lo que la pantalla muestra `확인일 미상` (fecha de comprobación desconocida).
@@ -23,7 +24,19 @@ Para abrir el simulador de escritorio necesitas Python con soporte para Tk y un 
 python -B -m glasses
 ```
 
-La interfaz está en coreano. Pega la URL de una página HTTPS pública y pulsa **읽기** (Leer). Usa **이전** (Anterior) y **다음** (Siguiente) para cambiar de fuente. Pulsa **복사** (Copiar) para copiar la URL completa de la página o de la fuente. En la terminal, sustituye `PAGE_URL` por la dirección de la página en `python -B -m glasses "PAGE_URL"`.
+La interfaz está en coreano. Pega la URL de una página HTTPS pública y pulsa **읽기** (Leer). **복사** (Copiar) copia la URL completa de la página o de la fuente. En la terminal, sustituye `PAGE_URL` por la dirección de la página en `python -B -m glasses "PAGE_URL"`.
+
+- Elige `24x6`, `32x8` (predeterminado) o `40x10`. Usa las flechas de **요약** (Resumen) o Re Pág/Av Pág para leer el resumen completo. Las flechas de **출처** (Fuente) o Alt + ←/→ cambian la fuente sin cambiar de página. **반투명 창** abre una vista semitransparente. Esc la cierra.
+- **최근 저장본** recupera de la memoria el último resumen obtenido en línea. Se borra al cerrar la aplicación. La hora que aparece junto a la copia indica cuándo se descargó. Si falla una nueva consulta, se muestra el error.
+- En Windows, **화면 낭독** lee la pantalla actual en voz alta. **음성 명령** activa el micrófono para una sola orden al pulsar el botón. Ambas funciones usan componentes locales de Windows. El reconocimiento requiere un motor instalado de coreano o inglés de EE. UU. Las órdenes en inglés son `next`, `previous`, `next source`, `previous source` y `read`.
+
+## Comprobar páginas públicas
+
+```sh
+python -B -m glasses --check https://moatownmap.com/ https://moatownmap.com/qa.html
+```
+
+El [comando de comprobación](../glasses/check.py) envía solicitudes reales. Imprime una línea JSON por URL, en el orden de entrada, con el estado HTTP, los tiempos en milisegundos y el resultado. Si alguna comprobación falla, devuelve el código 1. El ejemplo del museo incluye una [página HTML](../examples/museum/index.html) y un [resumen JSON](../examples/museum/guide.json) independientes. Antes de publicarlos, sustituye `https://museum.example/` en el JSON por la URL canónica de tu página.
 
 ## Cómo publicar un resumen en un sitio web
 

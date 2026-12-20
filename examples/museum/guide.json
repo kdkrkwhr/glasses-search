@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "page_url": "https://museum.example/",
+  "type": "exhibition",
+  "title": "소리 박물관",
+  "summary": "첫 전시실에서 도시의 소리를 듣고 유리 복도 끝에서 파도 소리를 찾아보세요. 2층에서는 직접 녹음한 소리를 지도의 장소와 연결할 수 있습니다. 마지막 전시실에는 소리의 진동을 손끝으로 느낄 수 있는 테이블이 있습니다.",
+  "source_url": "https://museum.example/#visit"
+}
